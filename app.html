@@ -1946,7 +1946,7 @@ function setNote(day, custId, prod, val) {
   const v = val.trim();
   if (!v) { delete orderNotes[day][custId][orderKey(prod)]; }
   else { orderNotes[day][custId][orderKey(prod)] = v; }
-  saveToStorage();
+  saveToStorage(day);
 }
 
 function orderKey(prod) {
@@ -1963,15 +1963,16 @@ function setQty(day, custId, prod, val) {
   if (v === 0) delete orders[day][custId][orderKey(prod)];
   else orders[day][custId][orderKey(prod)] = v;
   updateSummary();
-  saveToStorage();
+  saveToStorage(day);
 }
 
 // ══════════════════════════════════════════════════════════════════
 // STORAGE
 // ══════════════════════════════════════════════════════════════════
-function saveToStorage() {
+function saveToStorage(changedDay) {
   try {
-    // Stamp each day with today's date so we can purge stale data on load
+    // Stamp ONLY the day that changed (fix: previously every day was re-stamped on every save,
+    // so old days never aged out). Unstamped days with orders get today's date; empty days lose their stamp.
     const today = new Date().toISOString().slice(0,10);
     const stored = { orders, dates: {} };
     try {
@@ -1979,9 +1980,9 @@ function saveToStorage() {
       if (existing.dates) stored.dates = existing.dates;
     } catch(e) {}
     DAYS.forEach(day => {
-      if (orders[day] && Object.keys(orders[day]).length > 0) {
-        stored.dates[day] = today;
-      }
+      const hasOrders = orders[day] && Object.keys(orders[day]).length > 0;
+      if (!hasOrders) delete stored.dates[day];
+      else if (day === changedDay || !stored.dates[day]) stored.dates[day] = today;
     });
     localStorage.setItem('mhmeats_orders', JSON.stringify(stored));
   } catch(e) {}
@@ -1992,7 +1993,7 @@ function loadFromStorage() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     const today = new Date();
-    const cutoff = new Date(today); cutoff.setDate(today.getDate() - 7);
+    const cutoff = new Date(today); cutoff.setDate(today.getDate() - 6);
 
     // Support both old format (plain orders object) and new format ({orders, dates})
     if (parsed.orders && parsed.dates !== undefined) {
@@ -3456,7 +3457,7 @@ function pullRemoteOrders() {
       custsSeen.add(customer);
     });
 
-    saveToStorage();
+    saveToStorage(day);
     updateCustomerCounts();
     updateSummary();
     // Sync order input day to pulled day and re-render cells
@@ -3885,7 +3886,7 @@ function loadOrderCode() {
 
     if (!orders[day]) orders[day] = {};
     orders[day][custId] = custOrders;
-    saveToStorage();
+    saveToStorage(day);
     updateCustomerCounts();
     updateSummary();
 
